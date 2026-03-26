@@ -19,8 +19,9 @@ import {
 } from '@/lib/types/game';
 import { createLetterTile } from '@/lib/game-engine';
 import { LETTERS_CONFIG } from '@/storage/database/init-letters';
-import { selectWord } from '@/lib/ai-opponent';
+import { selectWord, getAIThinkTime } from '@/lib/ai-opponent';
 import GameGuide from '@/components/game/GameGuide';
+import { useSound, SoundType } from '@/hooks/useSound';
 
 // 洗牌函数
 const shuffleArray = <T,>(array: T[]): T[] => {
@@ -50,9 +51,13 @@ export default function GamePage() {
   const [roundResult, setRoundResult] = useState<{
     rankings: Array<{ playerId: string; playerName: string; word: string; score: number; rank: number }>;
   } | null>(null);
+  const [lastTimeWarning, setLastTimeWarning] = useState(0);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const aiTimersRef = useRef<NodeJS.Timeout[]>([]);
+  
+  // 音效系统
+  const { playSound, playCountdownWarning } = useSound();
 
   // 初始化游戏
   useEffect(() => {
@@ -93,19 +98,27 @@ export default function GamePage() {
     
     timerRef.current = setInterval(() => {
       setTimeRemaining((prev) => {
-        if (prev <= 1) {
+        const newTime = prev - 1;
+        
+        // 播放倒计时警告音效
+        if (newTime <= 10 && newTime > 0 && newTime !== lastTimeWarning) {
+          playCountdownWarning(newTime);
+          setLastTimeWarning(newTime);
+        }
+        
+        if (newTime <= 1) {
           // 时间到，自动提交（如果还没提交）
           handleAutoSubmit();
           return 0;
         }
-        return prev - 1;
+        return newTime;
       });
     }, 1000);
     
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [gameState?.currentRound, gameState?.status, showRoundResult]);
+  }, [gameState?.currentRound, gameState?.status, showRoundResult, lastTimeWarning, playCountdownWarning]);
 
   // AI 自动出牌
   useEffect(() => {
@@ -215,6 +228,7 @@ export default function GamePage() {
     if (isSelected) {
       // 取消选择
       setSelectedTiles(prev => prev.filter(t => t.id !== tile.id));
+      playSound('select');
     } else {
       // 如果是万能牌，弹出输入框
       if (tile.isWildcard) {
@@ -226,6 +240,7 @@ export default function GamePage() {
       } else {
         // 添加选择
         setSelectedTiles(prev => [...prev, tile]);
+        playSound('select');
       }
     }
   };
@@ -248,6 +263,7 @@ export default function GamePage() {
     
     setSelectedTiles(prev => [...prev, wildcardTile]);
     setWildcardModal(null);
+    playSound('select');
   };
 
   // 获取当前拼写的单词
@@ -291,9 +307,14 @@ export default function GamePage() {
     
     if (!isValid) {
       toast.error('这不是一个有效的单词！');
+      playSound('wrong');
       setIsSubmitting(false);
       return;
     }
+    
+    // 播放正确音效
+    playSound('correct');
+    playSound('submit');
     
     // 更新游戏状态
     setGameState(prev => {
@@ -420,6 +441,14 @@ export default function GamePage() {
           rankings,
         }],
       };
+      
+      // 播放游戏结束音效
+      const myRank = rankings.find(r => r.playerId === playerId)?.rank || 0;
+      if (myRank === 1) {
+        playSound('win');
+      } else {
+        playSound('lose');
+      }
       
       sessionStorage.setItem('finalGameState', JSON.stringify(finalState));
       router.push('/result');

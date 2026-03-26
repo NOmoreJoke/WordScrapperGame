@@ -9,6 +9,7 @@ export interface Player {
   score: number;
   currentWord: string | null;
   submittedAt: number | null;
+  aiDifficulty?: 'easy' | 'medium' | 'hard'; // AI玩家难度
 }
 
 export interface LetterTile {

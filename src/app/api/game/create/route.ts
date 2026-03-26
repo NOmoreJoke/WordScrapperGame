@@ -6,6 +6,7 @@ import {
   getAIDifficultyByGrade,
   selectWord,
   getAIThinkTime,
+  AIDifficulty,
 } from "@/lib/ai-opponent";
 import { DEFAULT_GAME_CONFIG } from "@/lib/types/game";
 
@@ -16,7 +17,13 @@ import { DEFAULT_GAME_CONFIG } from "@/lib/types/game";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { playerId, playerGrade, opponentType = 'ai', playerCount = 2 } = body;
+    const { 
+      playerId, 
+      playerGrade, 
+      opponentType = 'ai', 
+      playerCount = 2,
+      aiDifficulty: requestedDifficulty,
+    } = body;
 
     if (!playerId || !playerGrade) {
       return NextResponse.json(
@@ -54,10 +61,11 @@ export async function POST(request: NextRequest) {
     // 添加AI对手
     if (opponentType === 'ai') {
       const aiCount = playerCount - 1;
-      const difficulty = getAIDifficultyByGrade(user.real_grade);
+      // 优先使用用户选择的难度，否则根据玩家等级自动选择
+      const difficulty: AIDifficulty = requestedDifficulty || getAIDifficultyByGrade(user.real_grade);
       
       for (let i = 0; i < aiCount; i++) {
-        players.push(createAIPlayer(difficulty));
+        players.push(createAIPlayer(difficulty, i));
       }
     }
 

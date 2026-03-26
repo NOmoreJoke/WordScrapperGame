@@ -26,6 +26,10 @@ import {
   Gamepad2,
   BookOpen,
   Save,
+  Volume2,
+  VolumeX,
+  Moon,
+  Sun,
 } from "lucide-react";
 
 interface UserSettings {
@@ -66,6 +70,11 @@ export default function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
 
+  // 游戏偏好设置
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [defaultAIDifficulty, setDefaultAIDifficulty] = useState<"easy" | "medium" | "hard">("medium");
+
   useEffect(() => {
     const userStr = localStorage.getItem("user");
     if (!userStr) {
@@ -77,6 +86,21 @@ export default function SettingsPage() {
       const userData = JSON.parse(userStr);
       setUser(userData);
       fetchSettings(userData.id);
+      
+      // 读取游戏偏好设置
+      const savedSoundEnabled = localStorage.getItem("soundEnabled");
+      const savedTheme = localStorage.getItem("theme");
+      const savedDifficulty = localStorage.getItem("defaultAIDifficulty");
+      
+      if (savedSoundEnabled !== null) {
+        setSoundEnabled(savedSoundEnabled === "true");
+      }
+      if (savedTheme) {
+        setTheme(savedTheme as "light" | "dark");
+      }
+      if (savedDifficulty) {
+        setDefaultAIDifficulty(savedDifficulty as "easy" | "medium" | "hard");
+      }
     } catch {
       router.push("/");
     }
@@ -382,6 +406,104 @@ export default function SettingsPage() {
               <Lock className="w-4 h-4 mr-2" />
               {changingPassword ? "修改中..." : "修改密码"}
             </Button>
+          </CardContent>
+        </Card>
+
+        {/* 游戏偏好设置 */}
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Gamepad2 className="w-5 h-5" />
+              游戏偏好
+            </CardTitle>
+            <CardDescription>自定义你的游戏体验</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* 音效开关 */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                {soundEnabled ? (
+                  <Volume2 className="w-5 h-5 text-green-500" />
+                ) : (
+                  <VolumeX className="w-5 h-5 text-gray-400" />
+                )}
+                <div>
+                  <p className="font-medium">游戏音效</p>
+                  <p className="text-sm text-gray-500">
+                    {soundEnabled ? "音效已开启" : "音效已关闭"}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant={soundEnabled ? "default" : "outline"}
+                size="sm"
+                onClick={() => {
+                  const newValue = !soundEnabled;
+                  setSoundEnabled(newValue);
+                  localStorage.setItem("soundEnabled", String(newValue));
+                  toast.success(newValue ? "音效已开启" : "音效已关闭");
+                }}
+              >
+                {soundEnabled ? "开启" : "关闭"}
+              </Button>
+            </div>
+
+            <Separator />
+
+            {/* 默认AI难度 */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">默认AI难度</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  onClick={() => {
+                    setDefaultAIDifficulty("easy");
+                    localStorage.setItem("defaultAIDifficulty", "easy");
+                    toast.success("默认难度已设置为简单");
+                  }}
+                  className={`p-3 rounded-lg border-2 transition-all ${
+                    defaultAIDifficulty === "easy"
+                      ? "border-green-500 bg-green-50"
+                      : "border-gray-200 hover:border-green-300"
+                  }`}
+                >
+                  <div className="text-xl mb-1">🌱</div>
+                  <div className="text-sm font-medium">简单</div>
+                </button>
+                <button
+                  onClick={() => {
+                    setDefaultAIDifficulty("medium");
+                    localStorage.setItem("defaultAIDifficulty", "medium");
+                    toast.success("默认难度已设置为中等");
+                  }}
+                  className={`p-3 rounded-lg border-2 transition-all ${
+                    defaultAIDifficulty === "medium"
+                      ? "border-yellow-500 bg-yellow-50"
+                      : "border-gray-200 hover:border-yellow-300"
+                  }`}
+                >
+                  <div className="text-xl mb-1">⚡</div>
+                  <div className="text-sm font-medium">中等</div>
+                </button>
+                <button
+                  onClick={() => {
+                    setDefaultAIDifficulty("hard");
+                    localStorage.setItem("defaultAIDifficulty", "hard");
+                    toast.success("默认难度已设置为困难");
+                  }}
+                  className={`p-3 rounded-lg border-2 transition-all ${
+                    defaultAIDifficulty === "hard"
+                      ? "border-red-500 bg-red-50"
+                      : "border-gray-200 hover:border-red-300"
+                  }`}
+                >
+                  <div className="text-xl mb-1">🔥</div>
+                  <div className="text-sm font-medium">困难</div>
+                </button>
+              </div>
+              <p className="text-xs text-gray-500">新游戏时默认选择的AI难度</p>
+            </div>
           </CardContent>
         </Card>
 

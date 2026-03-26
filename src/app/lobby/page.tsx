@@ -24,6 +24,7 @@ export default function LobbyPage() {
   const [gameConfig, setGameConfig] = useState({
     opponentType: 'ai',
     playerCount: '2',
+    aiDifficulty: 'medium' as 'easy' | 'medium' | 'hard',
   });
 
   useEffect(() => {
@@ -37,6 +38,15 @@ export default function LobbyPage() {
     try {
       const userData = JSON.parse(userStr);
       setUser(userData);
+      
+      // 读取默认AI难度设置
+      const savedDifficulty = localStorage.getItem('defaultAIDifficulty');
+      if (savedDifficulty) {
+        setGameConfig(prev => ({
+          ...prev,
+          aiDifficulty: savedDifficulty as 'easy' | 'medium' | 'hard',
+        }));
+      }
     } catch {
       router.push('/');
     }
@@ -57,6 +67,7 @@ export default function LobbyPage() {
           playerGrade: user.grade,
           opponentType: gameConfig.opponentType,
           playerCount: parseInt(gameConfig.playerCount),
+          aiDifficulty: gameConfig.aiDifficulty,
         }),
       });
       
@@ -132,10 +143,24 @@ export default function LobbyPage() {
               <div className="flex gap-2 flex-wrap">
                 <Button 
                   variant="outline"
+                  onClick={() => router.push('/daily-challenge')}
+                  className="border-orange-300 text-orange-600 hover:bg-orange-50"
+                >
+                  📅 每日
+                </Button>
+                <Button 
+                  variant="outline"
+                  onClick={() => router.push('/challenge')}
+                  className="border-red-300 text-red-600 hover:bg-red-50"
+                >
+                  ⚡ 挑战
+                </Button>
+                <Button 
+                  variant="outline"
                   onClick={() => router.push('/checkin')}
                   className="border-green-300 text-green-600 hover:bg-green-50"
                 >
-                  📅 签到
+                  ✅ 签到
                 </Button>
                 <Button 
                   variant="outline"
@@ -227,6 +252,49 @@ export default function LobbyPage() {
                   <SelectItem value="4">4人（3个AI对手）</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            
+            {/* AI难度选择 */}
+            <div className="space-y-3">
+              <label className="text-sm font-medium text-gray-700">AI难度</label>
+              <div className="grid grid-cols-3 gap-3">
+                <button
+                  onClick={() => setGameConfig({ ...gameConfig, aiDifficulty: 'easy' })}
+                  className={`p-3 rounded-xl border-2 transition-all ${
+                    gameConfig.aiDifficulty === 'easy'
+                      ? 'border-green-500 bg-green-50 shadow-lg'
+                      : 'border-gray-200 hover:border-green-300'
+                  }`}
+                >
+                  <div className="text-2xl mb-1">🌱</div>
+                  <div className="font-semibold text-sm">简单</div>
+                  <div className="text-xs text-gray-500">适合初学者</div>
+                </button>
+                <button
+                  onClick={() => setGameConfig({ ...gameConfig, aiDifficulty: 'medium' })}
+                  className={`p-3 rounded-xl border-2 transition-all ${
+                    gameConfig.aiDifficulty === 'medium'
+                      ? 'border-yellow-500 bg-yellow-50 shadow-lg'
+                      : 'border-gray-200 hover:border-yellow-300'
+                  }`}
+                >
+                  <div className="text-2xl mb-1">⚡</div>
+                  <div className="font-semibold text-sm">中等</div>
+                  <div className="text-xs text-gray-500">平衡挑战</div>
+                </button>
+                <button
+                  onClick={() => setGameConfig({ ...gameConfig, aiDifficulty: 'hard' })}
+                  className={`p-3 rounded-xl border-2 transition-all ${
+                    gameConfig.aiDifficulty === 'hard'
+                      ? 'border-red-500 bg-red-50 shadow-lg'
+                      : 'border-gray-200 hover:border-red-300'
+                  }`}
+                >
+                  <div className="text-2xl mb-1">🔥</div>
+                  <div className="font-semibold text-sm">困难</div>
+                  <div className="text-xs text-gray-500">高手挑战</div>
+                </button>
+              </div>
             </div>
             
             {/* 开始按钮 */}
