@@ -129,7 +129,14 @@ export default function LobbyPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
+                <Button 
+                  variant="outline"
+                  onClick={() => router.push('/achievements')}
+                  className="border-amber-300 text-amber-600 hover:bg-amber-50"
+                >
+                  🎖️ 成就
+                </Button>
                 <Button 
                   variant="outline"
                   onClick={() => router.push('/leaderboard')}

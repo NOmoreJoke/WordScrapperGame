@@ -125,6 +125,13 @@ export default function ProfilePage() {
               <div className="flex gap-3 flex-wrap">
                 <Button
                   variant="outline"
+                  onClick={() => router.push('/achievements')}
+                  className="border-amber-300 text-amber-600 hover:bg-amber-50"
+                >
+                  🎖️ 成就
+                </Button>
+                <Button
+                  variant="outline"
                   onClick={() => router.push('/game/history')}
                   className="border-indigo-300 text-indigo-600 hover:bg-indigo-50"
                 >
