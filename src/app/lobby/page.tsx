@@ -129,13 +129,22 @@ export default function LobbyPage() {
                   </div>
                 </div>
               </div>
-              <Button 
-                variant="ghost" 
-                onClick={handleLogout}
-                className="text-gray-600 hover:text-gray-800"
-              >
-                退出登录
-              </Button>
+              <div className="flex gap-2">
+                <Button 
+                  variant="outline"
+                  onClick={() => router.push('/profile')}
+                  className="border-purple-300 text-purple-600 hover:bg-purple-50"
+                >
+                  📊 学习中心
+                </Button>
+                <Button 
+                  variant="ghost" 
+                  onClick={handleLogout}
+                  className="text-gray-600 hover:text-gray-800"
+                >
+                  退出登录
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>

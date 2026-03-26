@@ -50,12 +50,47 @@ export default function ResultPage() {
       setGameState(game);
       setPlayerId(user.id);
       
+      // 保存游戏记录
+      saveGameRecord(game, user.id);
+      
       // 收集所有单词
       collectWords(game, user.id);
     } catch {
       router.push('/lobby');
     }
   }, [router]);
+
+  // 保存游戏记录
+  const saveGameRecord = async (game: GameState, userId: string) => {
+    const player = game.players.find(p => p.id === userId);
+    if (!player) return;
+
+    const rankings = [...game.players].sort((a, b) => b.score - a.score);
+    const rank = rankings.findIndex(p => p.id === userId) + 1;
+
+    // 收集所有拼出的有效单词
+    const wordsSpelled = game.rounds
+      .flatMap(round => round.playerSubmissions)
+      .filter(sub => sub.playerId === userId && sub.isValid && sub.word)
+      .map(sub => sub.word!.toLowerCase());
+
+    try {
+      await fetch('/api/game/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          score: player.score,
+          rank,
+          totalRounds: game.totalRounds,
+          wordsSpelled: [...new Set(wordsSpelled)],
+          opponentType: 'ai',
+        }),
+      });
+    } catch (error) {
+      console.error('保存游戏记录失败:', error);
+    }
+  };
 
   // 收集单词并获取详情
   const collectWords = async (game: GameState, userId: string) => {

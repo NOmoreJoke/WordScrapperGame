@@ -28,7 +28,12 @@ export async function POST(request: NextRequest) {
       .eq("username", username)
       .single();
 
-    console.log("查询结果:", { user: user?.username, error, hasPassword: !!user?.password_hash });
+    console.log("查询结果:", { 
+      user: user?.username, 
+      error, 
+      hasPassword: !!user?.password_hash,
+      allFields: user ? Object.keys(user) : [],
+    });
 
     if (error || !user) {
       console.error("查询错误:", error);
