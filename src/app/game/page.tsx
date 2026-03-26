@@ -121,22 +121,21 @@ export default function GamePage() {
           
           const result = selectWord(aiPlayer.hand, 'medium', timeRemaining);
           
-          if (result) {
-            return {
-              ...prev,
-              players: prev.players.map(p => {
-                if (p.id === aiPlayer.id) {
-                  return {
-                    ...p,
-                    currentWord: result.word,
-                    submittedAt: Date.now(),
-                  };
-                }
-                return p;
-              }),
-            };
-          }
-          return prev;
+          // 无论是否能拼写单词，AI都必须提交
+          // 如果找不到单词，设置currentWord为空字符串标记
+          return {
+            ...prev,
+            players: prev.players.map(p => {
+              if (p.id === aiPlayer.id) {
+                return {
+                  ...p,
+                  currentWord: result ? result.word : '', // 空字符串表示无法拼写
+                  submittedAt: Date.now(),
+                };
+              }
+              return p;
+            }),
+          };
         });
       }, thinkTime);
       
@@ -151,6 +150,11 @@ export default function GamePage() {
     const allSubmitted = gameState.players.every(p => p.currentWord !== null);
     
     if (allSubmitted) {
+      // 清除倒计时
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
       // 结束本轮
       setTimeout(() => processRoundEnd(), 500);
     }
@@ -435,10 +439,11 @@ export default function GamePage() {
       // 计算新分数
       const newScore = player.score + ranking.score;
       
-      // 移除已使用的字母牌（如果单词有效且有提交）
+      // 移除已使用的字母牌
+      // 无论单词是否有效，只要玩家提交了单词，就移除对应数量的字母牌
       let newHand = [...player.hand];
       
-      if (submission.isValid && submission.word) {
+      if (submission.word && submission.word.length > 0) {
         // 移除与单词长度相等数量的字母牌
         const wordLength = submission.word.length;
         newHand = newHand.slice(wordLength);
