@@ -28,13 +28,6 @@ export async function POST(request: NextRequest) {
       .eq("username", username)
       .single();
 
-    console.log("查询结果:", { 
-      user: user?.username, 
-      error, 
-      hasPassword: !!user?.password_hash,
-      allFields: user ? Object.keys(user) : [],
-    });
-
     if (error || !user) {
       console.error("查询错误:", error);
       return NextResponse.json(
@@ -44,9 +37,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 验证密码
-    console.log("验证密码:", { input: password, hash: user.password_hash?.substring(0, 20) + '...' });
     const isValid = await compare(password, user.password_hash);
-    console.log("验证结果:", isValid);
 
     if (!isValid) {
       return NextResponse.json(

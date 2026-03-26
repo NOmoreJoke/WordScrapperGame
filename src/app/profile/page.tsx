@@ -125,6 +125,20 @@ export default function ProfilePage() {
               <div className="flex gap-3">
                 <Button
                   variant="outline"
+                  onClick={() => router.push('/vocabulary')}
+                  className="border-blue-300 text-blue-600 hover:bg-blue-50"
+                >
+                  📚 单词本
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => router.push('/review')}
+                  className="border-green-300 text-green-600 hover:bg-green-50"
+                >
+                  🔄 复习
+                </Button>
+                <Button
+                  variant="outline"
                   onClick={() => router.push('/lobby')}
                   className="border-purple-300 text-purple-600 hover:bg-purple-50"
                 >
