@@ -122,7 +122,14 @@ export default function ProfilePage() {
                   </div>
                 </div>
               </div>
-              <div className="flex gap-3">
+              <div className="flex gap-3 flex-wrap">
+                <Button
+                  variant="outline"
+                  onClick={() => router.push('/game/history')}
+                  className="border-indigo-300 text-indigo-600 hover:bg-indigo-50"
+                >
+                  📋 游戏历史
+                </Button>
                 <Button
                   variant="outline"
                   onClick={() => router.push('/leaderboard')}
