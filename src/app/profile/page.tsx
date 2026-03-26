@@ -125,6 +125,13 @@ export default function ProfilePage() {
               <div className="flex gap-3 flex-wrap">
                 <Button
                   variant="outline"
+                  onClick={() => router.push('/report')}
+                  className="border-cyan-300 text-cyan-600 hover:bg-cyan-50"
+                >
+                  📊 学习报告
+                </Button>
+                <Button
+                  variant="outline"
                   onClick={() => router.push('/settings')}
                   className="border-gray-300 text-gray-600 hover:bg-gray-50"
                 >

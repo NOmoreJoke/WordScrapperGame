@@ -20,6 +20,7 @@ import {
 import { createLetterTile } from '@/lib/game-engine';
 import { LETTERS_CONFIG } from '@/storage/database/init-letters';
 import { selectWord } from '@/lib/ai-opponent';
+import GameGuide from '@/components/game/GameGuide';
 
 // 洗牌函数
 const shuffleArray = <T,>(array: T[]): T[] => {
@@ -33,6 +34,7 @@ const shuffleArray = <T,>(array: T[]): T[] => {
 
 export default function GamePage() {
   const router = useRouter();
+  const [showGuide, setShowGuide] = useState(false);
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [playerId, setPlayerId] = useState<string>('');
   const [selectedTiles, setSelectedTiles] = useState<LetterTile[]>([]);
@@ -69,6 +71,12 @@ export default function GamePage() {
       setGameState(game);
       setPlayerId(user.id);
       setTimeRemaining(calculateTimeLimit(game.currentRound));
+      
+      // 检查是否需要显示引导（首次游戏）
+      const hasSeenGuide = localStorage.getItem('hasSeenGameGuide');
+      if (!hasSeenGuide) {
+        setShowGuide(true);
+      }
     } catch {
       router.push('/lobby');
     }
@@ -546,6 +554,20 @@ export default function GamePage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-indigo-900 via-purple-800 to-pink-700 p-4">
+      {/* 游戏引导 */}
+      {showGuide && (
+        <GameGuide
+          onComplete={() => {
+            setShowGuide(false);
+            localStorage.setItem('hasSeenGameGuide', 'true');
+          }}
+          onSkip={() => {
+            setShowGuide(false);
+            localStorage.setItem('hasSeenGameGuide', 'true');
+          }}
+        />
+      )}
+      
       {/* 顶部信息栏 */}
       <div className="max-w-6xl mx-auto mb-4">
         <div className="flex items-center justify-between text-white">

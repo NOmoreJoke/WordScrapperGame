@@ -132,6 +132,13 @@ export default function LobbyPage() {
               <div className="flex gap-2 flex-wrap">
                 <Button 
                   variant="outline"
+                  onClick={() => router.push('/checkin')}
+                  className="border-green-300 text-green-600 hover:bg-green-50"
+                >
+                  📅 签到
+                </Button>
+                <Button 
+                  variant="outline"
                   onClick={() => router.push('/achievements')}
                   className="border-amber-300 text-amber-600 hover:bg-amber-50"
                 >
