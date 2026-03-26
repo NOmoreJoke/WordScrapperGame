@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,11 +11,25 @@ import {
   GameState, 
   Player, 
   LetterTile, 
+  GameRound,
+  PlayerSubmission,
   DEFAULT_GAME_CONFIG,
   calculateTimeLimit,
+  calculateHandSize,
 } from '@/lib/types/game';
-import { getLetterScore } from '@/storage/database/init-letters';
-import { selectWord, getAIThinkTime } from '@/lib/ai-opponent';
+import { createLetterTile } from '@/lib/game-engine';
+import { LETTERS_CONFIG } from '@/storage/database/init-letters';
+import { selectWord } from '@/lib/ai-opponent';
+
+// 洗牌函数
+const shuffleArray = <T,>(array: T[]): T[] => {
+  const shuffled = [...array];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+};
 
 export default function GamePage() {
   const router = useRouter();
@@ -30,6 +44,13 @@ export default function GamePage() {
     tileId: string;
     index: number;
   } | null>(null);
+  const [showRoundResult, setShowRoundResult] = useState(false);
+  const [roundResult, setRoundResult] = useState<{
+    rankings: Array<{ playerId: string; playerName: string; word: string; score: number; rank: number }>;
+  } | null>(null);
+
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const aiTimersRef = useRef<NodeJS.Timeout[]>([]);
 
   // 初始化游戏
   useEffect(() => {
@@ -51,44 +72,56 @@ export default function GamePage() {
     } catch {
       router.push('/lobby');
     }
+    
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      aiTimersRef.current.forEach(t => clearTimeout(t));
+    };
   }, [router]);
 
   // 倒计时
   useEffect(() => {
-    if (!gameState || gameState.status !== 'playing') return;
+    if (!gameState || gameState.status !== 'playing' || showRoundResult) return;
     
-    const timer = setInterval(() => {
+    timerRef.current = setInterval(() => {
       setTimeRemaining((prev) => {
         if (prev <= 1) {
           // 时间到，自动提交（如果还没提交）
-          handleSubmit(true);
+          handleAutoSubmit();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     
-    return () => clearInterval(timer);
-  }, [gameState?.currentRound, gameState?.status]);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [gameState?.currentRound, gameState?.status, showRoundResult]);
 
   // AI 自动出牌
   useEffect(() => {
-    if (!gameState || gameState.status !== 'playing') return;
+    if (!gameState || gameState.status !== 'playing' || showRoundResult) return;
+    
+    const currentPlayer = gameState.players.find(p => p.id === playerId);
+    if (!currentPlayer) return;
     
     const aiPlayers = gameState.players.filter(p => p.isAI && !p.currentWord);
     
     aiPlayers.forEach(aiPlayer => {
       const thinkTime = 3000 + Math.random() * 5000; // 3-8秒后出牌
       
-      setTimeout(() => {
-        if (gameState.status !== 'playing') return;
-        
-        const result = selectWord(aiPlayer.hand, 'medium', timeRemaining);
-        
-        if (result) {
-          setGameState(prev => {
-            if (!prev) return prev;
-            
+      const timer = setTimeout(() => {
+        setGameState(prev => {
+          if (!prev || prev.status !== 'playing') return prev;
+          
+          // 检查该AI是否已经提交
+          const currentAI = prev.players.find(p => p.id === aiPlayer.id);
+          if (currentAI?.currentWord) return prev;
+          
+          const result = selectWord(aiPlayer.hand, 'medium', timeRemaining);
+          
+          if (result) {
             return {
               ...prev,
               players: prev.players.map(p => {
@@ -102,15 +135,64 @@ export default function GamePage() {
                 return p;
               }),
             };
-          });
-        }
+          }
+          return prev;
+        });
       }, thinkTime);
+      
+      aiTimersRef.current.push(timer);
     });
-  }, [gameState?.currentRound, gameState?.status]);
+  }, [gameState?.currentRound, gameState?.status, showRoundResult, playerId]);
+
+  // 检查是否所有玩家都已提交
+  useEffect(() => {
+    if (!gameState || gameState.status !== 'playing' || showRoundResult) return;
+    
+    const allSubmitted = gameState.players.every(p => p.currentWord !== null);
+    
+    if (allSubmitted) {
+      // 结束本轮
+      setTimeout(() => processRoundEnd(), 500);
+    }
+  }, [gameState?.players, gameState?.status, showRoundResult]);
+
+  // 自动提交
+  const handleAutoSubmit = useCallback(() => {
+    if (!gameState || isSubmitting) return;
+    
+    const player = gameState.players.find(p => p.id === playerId);
+    if (!player || player.currentWord) return; // 已提交
+    
+    setIsSubmitting(true);
+    
+    const word = getCurrentWord();
+    
+    // 更新游戏状态
+    setGameState(prev => {
+      if (!prev) return prev;
+      
+      return {
+        ...prev,
+        players: prev.players.map(p => {
+          if (p.id === playerId) {
+            return {
+              ...p,
+              currentWord: word || null,
+              submittedAt: Date.now(),
+            };
+          }
+          return p;
+        }),
+      };
+    });
+    
+    setSelectedTiles([]);
+    setIsSubmitting(false);
+  }, [gameState, isSubmitting, playerId]);
 
   // 选择字母牌
   const handleTileClick = (tile: LetterTile) => {
-    if (gameState?.status !== 'playing') return;
+    if (gameState?.status !== 'playing' || showRoundResult) return;
     
     const player = gameState.players.find(p => p.id === playerId);
     if (!player || player.currentWord) return; // 已提交
@@ -175,29 +257,31 @@ export default function GamePage() {
   };
 
   // 提交单词
-  const handleSubmit = async (forceSubmit = false) => {
-    if (!gameState || isSubmitting) return;
+  const handleSubmit = async () => {
+    if (!gameState || isSubmitting || showRoundResult) return;
     
     const player = gameState.players.find(p => p.id === playerId);
     if (!player || player.currentWord) return; // 已提交
     
+    const word = getCurrentWord();
+    
+    if (!word) {
+      toast.error('请先拼写单词！');
+      return;
+    }
+    
     setIsSubmitting(true);
     setIsValidating(true);
     
-    const word = getCurrentWord();
-    
-    if (word && !forceSubmit) {
-      const isValid = await validateWord(word);
-      
-      if (!isValid) {
-        toast.error('这不是一个有效的单词！');
-        setIsSubmitting(false);
-        setIsValidating(false);
-        return;
-      }
-    }
+    const isValid = await validateWord(word);
     
     setIsValidating(false);
+    
+    if (!isValid) {
+      toast.error('这不是一个有效的单词！');
+      setIsSubmitting(false);
+      return;
+    }
     
     // 更新游戏状态
     setGameState(prev => {
@@ -209,7 +293,7 @@ export default function GamePage() {
           if (p.id === playerId) {
             return {
               ...p,
-              currentWord: word || null,
+              currentWord: word,
               submittedAt: Date.now(),
             };
           }
@@ -220,55 +304,219 @@ export default function GamePage() {
     
     setSelectedTiles([]);
     setIsSubmitting(false);
-    
-    // 检查是否所有玩家都已提交
-    const allSubmitted = gameState.players.every(p => p.currentWord);
-    
-    if (allSubmitted) {
-      // 结束本轮
-      setTimeout(() => endRound(), 1000);
-    }
   };
 
-  // 结束本轮
-  const endRound = async () => {
+  // 处理本轮结束
+  const processRoundEnd = async () => {
     if (!gameState) return;
     
-    // 简化处理：这里应该调用后端API处理
-    // 为了演示，直接在前端处理
+    // 计算每个玩家的得分
+    const submissions: PlayerSubmission[] = [];
     
-    // 模拟结束本轮并进入下一轮或结束游戏
+    for (const player of gameState.players) {
+      let isValid = false;
+      let score = 0;
+      
+      if (player.currentWord) {
+        // 验证单词
+        isValid = await validateWord(player.currentWord);
+        
+        if (isValid) {
+          // 计算得分
+          const word = player.currentWord.toUpperCase();
+          score = word.split('').reduce((sum, char) => {
+            if (char === '★') return sum + 3;
+            const config = LETTERS_CONFIG.find(l => l.letter === char);
+            return sum + (config?.score || 0);
+          }, 0);
+        }
+      }
+      
+      submissions.push({
+        playerId: player.id,
+        word: player.currentWord,
+        score: isValid ? score : 0,
+        submittedAt: player.submittedAt || Date.now(),
+        isValid,
+      });
+    }
+    
+    // 排名
+    const rankings = submissions
+      .map(sub => ({
+        playerId: sub.playerId,
+        score: sub.score,
+        submittedAt: sub.submittedAt,
+      }))
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.submittedAt - b.submittedAt;
+      })
+      .map((item, index) => ({ ...item, rank: index + 1 }));
+    
+    // 显示轮次结果
+    const resultData = {
+      rankings: rankings.map(r => {
+        const player = gameState.players.find(p => p.id === r.playerId)!;
+        const submission = submissions.find(s => s.playerId === r.playerId)!;
+        return {
+          playerId: r.playerId,
+          playerName: player.username,
+          word: submission.word || '无',
+          score: r.score,
+          rank: r.rank,
+        };
+      }),
+    };
+    
+    setRoundResult(resultData);
+    setShowRoundResult(true);
+    
+    // 2秒后自动继续
+    setTimeout(() => {
+      continueToNextRound(submissions, rankings);
+    }, 3000);
+  };
+
+  // 继续下一轮
+  const continueToNextRound = (
+    submissions: PlayerSubmission[],
+    rankings: Array<{ playerId: string; score: number; rank: number; submittedAt: number }>
+  ) => {
+    if (!gameState) return;
+    
     const isLastRound = gameState.currentRound >= gameState.totalRounds;
     
     if (isLastRound) {
-      // 游戏结束
-      setGameState(prev => prev ? { ...prev, status: 'finished' } : prev);
-      
-      // 跳转到结算页
-      sessionStorage.setItem('finalGameState', JSON.stringify(gameState));
-      router.push('/result');
-    } else {
-      // 进入下一轮
-      setGameState(prev => {
-        if (!prev) return prev;
-        
-        // 重置玩家状态
-        const updatedPlayers = prev.players.map(p => ({
-          ...p,
-          currentWord: null,
-          submittedAt: null,
-        }));
-        
+      // 游戏结束，更新最终分数
+      const finalPlayers = gameState.players.map(player => {
+        const submission = submissions.find(s => s.playerId === player.id);
         return {
-          ...prev,
-          currentRound: prev.currentRound + 1,
-          players: updatedPlayers,
-          status: 'playing',
+          ...player,
+          score: player.score + (submission?.score || 0),
         };
       });
       
-      setTimeRemaining(calculateTimeLimit(gameState.currentRound + 1));
+      const finalState = {
+        ...gameState,
+        players: finalPlayers,
+        status: 'finished' as const,
+        rounds: [...gameState.rounds, {
+          roundNumber: gameState.currentRound,
+          timeLimit: calculateTimeLimit(gameState.currentRound),
+          playerSubmissions: submissions,
+          rankings,
+        }],
+      };
+      
+      sessionStorage.setItem('finalGameState', JSON.stringify(finalState));
+      router.push('/result');
+      return;
     }
+    
+    // 进入下一轮
+    setShowRoundResult(false);
+    setRoundResult(null);
+    
+    // 更新玩家状态：移除已使用的字母牌，发新牌，更新分数
+    const nextRound = gameState.currentRound + 1;
+    const targetHandSize = calculateHandSize(nextRound);
+    
+    // 更新字母池
+    let remainingPool = [...gameState.letterPool];
+    
+    // 按排名顺序处理玩家
+    const sortedRankings = [...rankings].sort((a, b) => a.rank - b.rank);
+    
+    const updatedPlayers = sortedRankings.map(ranking => {
+      const player = gameState.players.find(p => p.id === ranking.playerId)!;
+      const submission = submissions.find(s => s.playerId === ranking.playerId)!;
+      
+      // 计算新分数
+      const newScore = player.score + ranking.score;
+      
+      // 移除已使用的字母牌（如果单词有效且有提交）
+      let newHand = [...player.hand];
+      
+      if (submission.isValid && submission.word) {
+        // 移除与单词长度相等数量的字母牌
+        const wordLength = submission.word.length;
+        newHand = newHand.slice(wordLength);
+      }
+      
+      // 发新牌到目标手牌数
+      const cardsNeeded = targetHandSize - newHand.length;
+      
+      if (cardsNeeded > 0 && remainingPool.length > 0) {
+        const { cards, remainingPool: newPool } = dealCards(remainingPool, cardsNeeded);
+        remainingPool = newPool;
+        newHand = [...newHand, ...cards];
+      } else if (cardsNeeded < 0) {
+        // 手牌超过上限，随机替换3张（保留已提交的牌）
+        if (remainingPool.length >= 3) {
+          const { cards, remainingPool: newPool } = dealCards(remainingPool, 3);
+          remainingPool = newPool;
+          
+          // 随机选择3个位置替换
+          const indicesToReplace = shuffleArray(
+            Array.from({ length: newHand.length }, (_, i) => i)
+          ).slice(0, 3);
+          
+          indicesToReplace.forEach((idx: number, i: number) => {
+            if (cards[i]) {
+              newHand[idx] = cards[i];
+            }
+          });
+        }
+      }
+      
+      return {
+        ...player,
+        hand: newHand,
+        score: newScore,
+        currentWord: null,
+        submittedAt: null,
+      };
+    });
+    
+    // 按原始顺序排列玩家
+    const originalOrderPlayers = gameState.players.map(p => 
+      updatedPlayers.find(up => up.id === p.id)!
+    );
+    
+    // 更新游戏状态
+    setGameState(prev => {
+      if (!prev) return prev;
+      
+      return {
+        ...prev,
+        currentRound: nextRound,
+        players: originalOrderPlayers,
+        letterPool: remainingPool,
+        rounds: [...prev.rounds, {
+          roundNumber: prev.currentRound,
+          timeLimit: calculateTimeLimit(prev.currentRound),
+          playerSubmissions: submissions,
+          rankings,
+        }],
+      };
+    });
+    
+    // 重置计时器
+    setTimeRemaining(calculateTimeLimit(nextRound));
+  };
+
+  // 发牌辅助函数
+  const dealCards = (
+    pool: string[],
+    count: number
+  ): { cards: LetterTile[]; remainingPool: string[] } => {
+    const actualCount = Math.min(count, pool.length);
+    const letters = pool.slice(0, actualCount);
+    const cards = letters.map(letter => createLetterTile(letter));
+    const remainingPool = pool.slice(actualCount);
+    
+    return { cards, remainingPool };
   };
 
   // 计算得分
@@ -387,10 +635,10 @@ export default function GamePage() {
                   点击下方字母牌来拼写单词
                 </div>
               ) : (
-                selectedTiles.map((tile, index) => (
+                selectedTiles.map((tile) => (
                   <div
                     key={tile.id}
-                    onClick={() => setSelectedTiles(prev => prev.filter((_, i) => i !== index))}
+                    onClick={() => setSelectedTiles(prev => prev.filter(t => t.id !== tile.id))}
                     className="relative cursor-pointer transform hover:scale-105 transition-transform"
                   >
                     <div className={`w-14 h-16 rounded-lg flex flex-col items-center justify-center font-bold text-xl shadow-lg ${
@@ -430,7 +678,7 @@ export default function GamePage() {
                 onClick={() => setSelectedTiles([])}
                 variant="outline"
                 size="sm"
-                disabled={selectedTiles.length === 0 || !!currentPlayer.currentWord}
+                disabled={selectedTiles.length === 0 || !!currentPlayer.currentWord || showRoundResult}
               >
                 清空选择
               </Button>
@@ -439,7 +687,7 @@ export default function GamePage() {
             <div className="flex flex-wrap gap-3 justify-center">
               {currentPlayer.hand.map(tile => {
                 const isSelected = selectedTiles.find(t => t.id === tile.id);
-                const isDisabled = !!currentPlayer.currentWord;
+                const isDisabled = !!currentPlayer.currentWord || showRoundResult;
                 
                 return (
                   <button
@@ -477,8 +725,8 @@ export default function GamePage() {
             {/* 提交按钮 */}
             <div className="mt-6 flex justify-center gap-4">
               <Button
-                onClick={() => handleSubmit()}
-                disabled={selectedTiles.length === 0 || isSubmitting || !!currentPlayer.currentWord}
+                onClick={handleSubmit}
+                disabled={selectedTiles.length === 0 || isSubmitting || !!currentPlayer.currentWord || showRoundResult}
                 className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white font-bold py-6 px-12 text-xl shadow-lg hover:shadow-xl transition-all"
               >
                 {isValidating ? '验证中...' : currentPlayer.currentWord ? '已提交 ✓' : '✓ 提交单词'}
@@ -487,6 +735,51 @@ export default function GamePage() {
           </CardContent>
         </Card>
       </div>
+      
+      {/* 轮次结果弹窗 */}
+      {showRoundResult && roundResult && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-md backdrop-blur-sm bg-white/95 shadow-2xl">
+            <CardContent className="p-6">
+              <h3 className="text-2xl font-bold text-center mb-6">
+                第 {gameState?.currentRound} 轮结果
+              </h3>
+              <div className="space-y-3">
+                {roundResult.rankings.map((r, index) => (
+                  <div
+                    key={r.playerId}
+                    className={`flex items-center justify-between p-3 rounded-lg ${
+                      r.playerId === playerId
+                        ? 'bg-yellow-100 border-2 border-yellow-400'
+                        : 'bg-gray-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${
+                        index === 0 ? 'bg-yellow-400 text-yellow-900' :
+                        index === 1 ? 'bg-gray-300 text-gray-700' :
+                        'bg-amber-600 text-amber-100'
+                      }`}>
+                        {r.rank}
+                      </div>
+                      <div>
+                        <div className="font-semibold">{r.playerName}</div>
+                        <div className="text-sm text-gray-500">{r.word}</div>
+                      </div>
+                    </div>
+                    <div className="text-xl font-bold text-purple-600">
+                      +{r.score} 分
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-6 text-center text-gray-500 text-sm">
+                即将进入下一轮...
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
       
       {/* 万能牌选择弹窗 */}
       {wildcardModal?.isOpen && (
