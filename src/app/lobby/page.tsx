@@ -132,6 +132,13 @@ export default function LobbyPage() {
               <div className="flex gap-2">
                 <Button 
                   variant="outline"
+                  onClick={() => router.push('/leaderboard')}
+                  className="border-yellow-300 text-yellow-600 hover:bg-yellow-50"
+                >
+                  🏆 排行榜
+                </Button>
+                <Button 
+                  variant="outline"
                   onClick={() => router.push('/vocabulary')}
                   className="border-blue-300 text-blue-600 hover:bg-blue-50"
                 >
